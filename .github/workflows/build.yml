@@ -14,8 +14,8 @@ jobs:
       - name: Download ImageBuilder & Build
         run: |
           set -e
-          IB_NAME="openwrt-imagebuilder-19.07.10-ramips-mt76x8.Linux-x86_64"
-          wget -q "https://archive.openwrt.org/releases/19.07.10/targets/ramips/mt76x8/${IB_NAME}.tar.xz"
+          IB_NAME="openwrt-imagebuilder-21.02.7-ramips-mt76x8.Linux-x86_64"
+          wget -q "https://archive.openwrt.org/releases/21.02.7/targets/ramips/mt76x8/${IB_NAME}.tar.xz"
           tar -xf "${IB_NAME}.tar.xz"
           cd "$IB_NAME"
 
@@ -102,7 +102,7 @@ jobs:
 
           chmod +x files/www/cgi-bin/save.sh files/etc/rc.local
 
-          # Tự động tìm đúng tên profile cho TL-WR840N v6 trong bản 19.07.10
+          # Tự động tìm đúng tên profile cho TL-WR840N v6 trong bản 21.02.7
           PROFILE_NAME=$(make info | grep -oE '[a-zA-Z0-9_-]*wr840n-v6[a-zA-Z0-9_-]*' | head -n 1)
           echo "Profile tim duoc: $PROFILE_NAME"
           if [ -z "$PROFILE_NAME" ]; then
@@ -111,12 +111,13 @@ jobs:
             exit 1
           fi
 
+          # Bỏ bớt các gói không cần thiết để vừa khít Flash 4MB
           make image PROFILE="$PROFILE_NAME" \
-            PACKAGES="uhttpd ppp ppp-mod-pppoe kmod-mt7603 wpad-mini -opkg -ip6tables -odhcp6c -kmod-ipv6 -kmod-ip6tables" \
+            PACKAGES="uhttpd ppp ppp-mod-pppoe kmod-mt7603 wpad-basic-wolfssl -opkg -ip6tables -odhcp6c -kmod-ipv6 -kmod-ip6tables -odhcpd-ipv6only -libustream-wolfssl" \
             FILES="files/"
 
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
           name: wr840n-v6-firmware
-          path: openwrt-imagebuilder-19.07.10-ramips-mt76x8.Linux-x86_64/bin/targets/ramips/mt76x8/*wr840n*.bin
+          path: openwrt-imagebuilder-21.02.7-ramips-mt76x8.Linux-x86_64/bin/targets/ramips/mt76x8/*wr840n*.bin
