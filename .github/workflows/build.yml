@@ -102,17 +102,8 @@ jobs:
 
           chmod +x files/www/cgi-bin/save.sh files/etc/rc.local
 
-          # Tự động tìm đúng tên profile cho TL-WR840N v6 trong bản 21.02.7
-          PROFILE_NAME=$(make info | grep -oE '[a-zA-Z0-9_-]*wr840n-v6[a-zA-Z0-9_-]*' | head -n 1)
-          echo "Profile tim duoc: $PROFILE_NAME"
-          if [ -z "$PROFILE_NAME" ]; then
-            echo "Danh sach profile wr840n co san:"
-            make info | grep -i wr840n
-            exit 1
-          fi
-
-          # Bỏ bớt các gói không cần thiết để vừa khít Flash 4MB
-          make image PROFILE="$PROFILE_NAME" \
+          # Build trực tiếp profile tplink_tl-wr840n-v5 (dùng chung phần cứng MT7628NN với v6/v6.20)
+          make image PROFILE="tplink_tl-wr840n-v5" \
             PACKAGES="uhttpd ppp ppp-mod-pppoe kmod-mt7603 wpad-basic-wolfssl -opkg -ip6tables -odhcp6c -kmod-ipv6 -kmod-ip6tables -odhcpd-ipv6only -libustream-wolfssl" \
             FILES="files/"
 
