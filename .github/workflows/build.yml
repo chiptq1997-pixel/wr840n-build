@@ -9,10 +9,11 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y build-essential libncurses5-dev gawk git subversion libssl-dev gettext zlib1g-dev swig unzip time wget file
+          sudo apt-get install -y build-essential libncurses5-dev gawk git subversion libssl-dev gettext zlib1g-dev swig unzip time wget file python3
 
       - name: Download ImageBuilder & Build
         run: |
+          set -e
           IB_NAME="openwrt-imagebuilder-19.07.10-ramips-mt76x8.Linux-x86_64"
           wget -q "https://archive.openwrt.org/releases/19.07.10/targets/ramips/mt76x8/${IB_NAME}.tar.xz"
           tar -xf "${IB_NAME}.tar.xz"
@@ -21,14 +22,10 @@ jobs:
           mkdir -p files/etc/uci-defaults files/www/cgi-bin
 
           # 1. IP LAN mặc định
-          cat <<'EOF' > files/etc/uci-defaults/99-custom-lan
-          uci set network.lan.ipaddr='192.168.1.1'
-          uci commit network
-          exit 0
-          EOF
+          printf "uci set network.lan.ipaddr='192.168.1.1'\nuci commit network\nexit 0\n" > files/etc/uci-defaults/99-custom-lan
 
           # 2. Ép về Wi-Fi gốc THANHNV41 (không mật khẩu) mỗi lần bật nguồn
-          cat <<'EOF' > files/etc/rc.local
+          cat << 'RCEOF' > files/etc/rc.local
           uci set wireless.@wifi-device[0].disabled='0'
           uci set wireless.@wifi-iface[0].mode='ap'
           uci set wireless.@wifi-iface[0].ssid='THANHNV41'
@@ -37,10 +34,11 @@ jobs:
           uci commit wireless
           wifi reload &
           exit 0
-          EOF
+          RCEOF
+          sed -i 's/^          //' files/etc/rc.local
 
           # 3. Trang Web nhập MAC Clone & PPPoE
-          cat <<'EOF' > files/www/index.html
+          cat << 'HTMLEOF' > files/www/index.html
           <!DOCTYPE html>
           <html lang="vi">
           <head>
@@ -73,10 +71,11 @@ jobs:
             </div>
           </body>
           </html>
-          EOF
+          HTMLEOF
+          sed -i 's/^          //' files/www/index.html
 
           # 4. Script CGI lưu cấu hình
-          cat <<'EOF' > files/www/cgi-bin/save.sh
+          cat << 'CGIEOF' > files/www/cgi-bin/save.sh
           #!/bin/sh
           echo "Content-type: text/html; charset=utf-8"
           echo ""
@@ -98,11 +97,21 @@ jobs:
           uci commit network
           (sleep 1; /etc/init.d/network restart) &
           echo "<html><meta charset='UTF-8'><body style='font-family:Arial;text-align:center;padding:40px;'><h2>Đã lưu! Router đang quay PPPoE...</h2><a href='/'>Quay lại</a></body></html>"
-          EOF
+          CGIEOF
+          sed -i 's/^          //' files/www/cgi-bin/save.sh
 
           chmod +x files/www/cgi-bin/save.sh files/etc/rc.local
 
-          make image PROFILE="tplink_tl-wr840n-v6" \
+          # Tự động tìm đúng tên profile cho TL-WR840N v6 trong bản 19.07.10
+          PROFILE_NAME=$(make info | grep -oE '[a-zA-Z0-9_-]*wr840n-v6[a-zA-Z0-9_-]*' | head -n 1)
+          echo "Profile tim duoc: $PROFILE_NAME"
+          if [ -z "$PROFILE_NAME" ]; then
+            echo "Danh sach profile wr840n co san:"
+            make info | grep -i wr840n
+            exit 1
+          fi
+
+          make image PROFILE="$PROFILE_NAME" \
             PACKAGES="uhttpd ppp ppp-mod-pppoe kmod-mt7603 wpad-mini -opkg -ip6tables -odhcp6c -kmod-ipv6 -kmod-ip6tables" \
             FILES="files/"
 
