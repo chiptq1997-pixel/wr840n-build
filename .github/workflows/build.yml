@@ -9,7 +9,8 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y build-essential libncurses5-dev gawk git subversion libssl-dev gettext zlib1g-dev swig unzip time wget file python3
+          sudo apt-get install -y build-essential libncurses5-dev gawk git subversion libssl-dev gettext zlib1g-dev swig unzip time wget file python3 python2 || true
+          sudo ln -sf /usr/bin/python2 /usr/bin/python || sudo ln -sf /usr/bin/python3 /usr/bin/python
 
       - name: Download ImageBuilder & Build
         run: |
@@ -102,8 +103,8 @@ jobs:
 
           chmod +x files/www/cgi-bin/save.sh files/etc/rc.local
 
-          # Build trên OpenWrt 19.07.10 với profile tl-wr840n-v5 (nhẹ hơn ~600KB so với 21.02)
-          make image PROFILE="tl-wr840n-v5" \
+          # Build trên OpenWrt 19.07.10 với profile tl-wr840n-v5 và cờ FORCE=1
+          make image FORCE=1 PROFILE="tl-wr840n-v5" \
             PACKAGES="uhttpd ppp ppp-mod-pppoe kmod-mt7603 wpad-mini -opkg -ip6tables -odhcp6c -kmod-ipv6 -kmod-ip6tables" \
             FILES="files/"
 
