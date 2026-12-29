@@ -1,0 +1,113 @@
+name: Build WR840N v6 OpenWrt
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y build-essential libncurses5-dev gawk git subversion libssl-dev gettext zlib1g-dev swig unzip time wget file
+
+      - name: Download ImageBuilder & Build
+        run: |
+          IB_NAME="openwrt-imagebuilder-19.07.10-ramips-mt76x8.Linux-x86_64"
+          wget -q "https://archive.openwrt.org/releases/19.07.10/targets/ramips/mt76x8/${IB_NAME}.tar.xz"
+          tar -xf "${IB_NAME}.tar.xz"
+          cd "$IB_NAME"
+
+          mkdir -p files/etc/uci-defaults files/www/cgi-bin
+
+          # 1. IP LAN mặc định
+          cat <<'EOF' > files/etc/uci-defaults/99-custom-lan
+          uci set network.lan.ipaddr='192.168.1.1'
+          uci commit network
+          exit 0
+          EOF
+
+          # 2. Ép về Wi-Fi gốc THANHNV41 (không mật khẩu) mỗi lần bật nguồn
+          cat <<'EOF' > files/etc/rc.local
+          uci set wireless.@wifi-device[0].disabled='0'
+          uci set wireless.@wifi-iface[0].mode='ap'
+          uci set wireless.@wifi-iface[0].ssid='THANHNV41'
+          uci set wireless.@wifi-iface[0].encryption='none'
+          uci delete wireless.@wifi-iface[0].key 2>/dev/null
+          uci commit wireless
+          wifi reload &
+          exit 0
+          EOF
+
+          # 3. Trang Web nhập MAC Clone & PPPoE
+          cat <<'EOF' > files/www/index.html
+          <!DOCTYPE html>
+          <html lang="vi">
+          <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <title>Cấu hình PPPoE & MAC Clone</title>
+          <style>
+            body { font-family: Arial, sans-serif; background: #f0f2f5; display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; }
+            .card { background: #fff; padding: 24px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); width: 100%; max-width: 360px; }
+            h2 { margin-top: 0; color: #1a73e8; text-align: center; font-size: 20px; }
+            label { display: block; margin-top: 12px; font-weight: bold; font-size: 14px; color: #333; }
+            input { width: 100%; padding: 10px; margin-top: 5px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; font-size: 14px; }
+            button { width: 100%; margin-top: 20px; padding: 12px; background: #1a73e8; color: #fff; border: none; border-radius: 6px; font-size: 15px; font-weight: bold; cursor: pointer; }
+            .note { margin-top: 12px; font-size: 12px; color: #666; text-align: center; }
+          </style>
+          </head>
+          <body>
+            <div class="card">
+              <h2>Cài đặt mạng nhanh</h2>
+              <form action="/cgi-bin/save.sh" method="GET">
+                <label>MAC Fake / Clone (bỏ trống nếu giữ gốc)</label>
+                <input type="text" name="mac" placeholder="VD: AA:BB:CC:DD:EE:FF">
+                <label>Tài khoản PPPoE (ID)</label>
+                <input type="text" name="user" required placeholder="Nhập ID PPPoE">
+                <label>Mật khẩu PPPoE</label>
+                <input type="text" name="pass" required placeholder="Nhập mật khẩu PPPoE">
+                <button type="submit">Lưu & Kết nối ngay</button>
+              </form>
+              <div class="note">Tắt bật nguồn router sẽ tự động khôi phục Wi-Fi gốc.</div>
+            </div>
+          </body>
+          </html>
+          EOF
+
+          # 4. Script CGI lưu cấu hình
+          cat <<'EOF' > files/www/cgi-bin/save.sh
+          #!/bin/sh
+          echo "Content-type: text/html; charset=utf-8"
+          echo ""
+          urldecode() {
+              echo "$1" | sed 's/+/ /g; s/%/\\x/g' | xargs -0 printf "%b"
+          }
+          QUERY="$QUERY_STRING"
+          MAC=$(urldecode "$(echo "$QUERY" | sed -n 's/.*mac=\([^&]*\).*/\1/p')")
+          USER=$(urldecode "$(echo "$QUERY" | sed -n 's/.*user=\([^&]*\).*/\1/p')")
+          PASS=$(urldecode "$(echo "$QUERY" | sed -n 's/.*pass=\([^&]*\).*/\1/p')")
+          uci set network.wan.proto='pppoe'
+          uci set network.wan.username="$USER"
+          uci set network.wan.password="$PASS"
+          if [ -n "$MAC" ]; then
+              uci set network.wan.macaddr="$MAC"
+          else
+              uci delete network.wan.macaddr 2>/dev/null
+          fi
+          uci commit network
+          (sleep 1; /etc/init.d/network restart) &
+          echo "<html><meta charset='UTF-8'><body style='font-family:Arial;text-align:center;padding:40px;'><h2>Đã lưu! Router đang quay PPPoE...</h2><a href='/'>Quay lại</a></body></html>"
+          EOF
+
+          chmod +x files/www/cgi-bin/save.sh files/etc/rc.local
+
+          make image PROFILE="tplink_tl-wr840n-v6" \
+            PACKAGES="uhttpd ppp ppp-mod-pppoe kmod-mt7603 wpad-mini -opkg -ip6tables -odhcp6c -kmod-ipv6 -kmod-ip6tables" \
+            FILES="files/"
+
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wr840n-v6-firmware
+          path: openwrt-imagebuilder-19.07.10-ramips-mt76x8.Linux-x86_64/bin/targets/ramips/mt76x8/*wr840n*.bin
