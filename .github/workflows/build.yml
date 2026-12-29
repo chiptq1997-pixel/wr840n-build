@@ -103,9 +103,9 @@ jobs:
 
           chmod +x files/www/cgi-bin/save.sh files/etc/rc.local
 
-          # Build trên OpenWrt 19.07.10 với profile tl-wr840n-v5 và cờ FORCE=1
+          # Build trên OpenWrt 19.07.10 với profile tl-wr840n-v5, đã bỏ wpad-basic để tránh xung đột với wpad-mini
           make image FORCE=1 PROFILE="tl-wr840n-v5" \
-            PACKAGES="uhttpd ppp ppp-mod-pppoe kmod-mt7603 wpad-mini -opkg -ip6tables -odhcp6c -kmod-ipv6 -kmod-ip6tables" \
+            PACKAGES="uhttpd ppp ppp-mod-pppoe kmod-mt7603 wpad-mini -wpad-basic -opkg -ip6tables -odhcp6c -odhcpd-ipv6only -kmod-ipv6 -kmod-ip6tables" \
             FILES="files/"
 
       - name: Upload firmware artifact
